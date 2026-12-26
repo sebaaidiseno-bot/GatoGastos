@@ -20,6 +20,21 @@
           "value": "no-cache"
         }
       ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/avisos",
+      "schedule": "0 13 * * *"
     }
   ]
 }

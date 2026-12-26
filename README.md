@@ -46,6 +46,22 @@ La anon key es pública por diseño: lo que protege los datos son las políticas
   **Supabase → Edge Functions → Secrets**, con una cuenta de Resend creada con ese mismo correo.
 - La función `supabase/functions/gg-acceso` resuelve la entrada con usuario y la creación de cuentas.
 
+## Deseos con opciones
+
+Cada deseo guarda `opciones` (link, nombre, precio, foto y `votos` por persona en Necesario, Conveniente y Estética) y `elegida`. No requiere cambios en la base de datos.
+
+La foto sale de `api/vista.js`, una función de Vercel que abre el link y lee la imagen, el nombre y el precio que publica la tienda. Solo responde a miembros con sesión y usa las mismas variables de entorno. Algunas tiendas bloquean estas consultas; en ese caso queda el ícono.
+
+## Avisos al teléfono
+
+`api/avisos.js` envía avisos con Web Push: cada mañana, las cuentas que vencen en 3 días, mañana u hoy; y al momento, lo que anota la otra persona. Cada teléfono se guarda en la colección privada `p:avisos`, así que no requiere cambios en la base de datos.
+
+1. Ejecuta `node claves-avisos.mjs` y agrega las tres variables que imprime en Vercel: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `CRON_SECRET`.
+2. Agrega también `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API). Es secreta: solo va en Vercel, nunca en el código.
+3. Vuelve a desplegar. En cada teléfono, toca la campana y **Activar avisos**. En iPhone (iOS 16.4 o posterior) la app debe estar agregada a la pantalla de inicio.
+
+Si cambias las llaves VAPID, hay que activar los avisos de nuevo en cada teléfono.
+
 ## Desarrollo local
 ```bash
 SUPABASE_URL=... SUPABASE_ANON_KEY=... node build.mjs
