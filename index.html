@@ -500,6 +500,11 @@ a.pv-v{color:var(--azul)}
   box-shadow:inset 0 0 0 .5px rgba(255,255,255,.28),0 2px 5px color-mix(in srgb,var(--k) 32%,transparent)}
 .ic svg.g .f,.fold-ic svg.g .f,.big-ic svg.g .f,.icons svg.g .f{fill:#fff;fill-opacity:.38}
 .ic .av svg.g .f{fill:currentColor;fill-opacity:1}
+.pv{display:flex;gap:14px;align-items:center;background:var(--surface);border-radius:22px;padding:10px;box-shadow:var(--shadow);animation:d-in .25s ease-out}
+.pv-ph{width:104px;height:104px;border-radius:15px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);display:grid;place-items:center;overflow:hidden;flex:none;color:#5D6A82}.pv-ph.sk{box-shadow:none;background-color:var(--surface-2)}.pv-ph img{width:100%;height:100%;object-fit:contain}.pv-ph svg{width:42px;height:42px}
+.pv-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.pv-t b{font-size:16px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.pv-t .num{font-size:20px;font-weight:700;letter-spacing:-.02em}.pv-t small{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-f{margin:8px 4px 0;font-size:13.5px;color:var(--muted)}.pv-no{background:var(--surface);border-radius:18px;padding:13px 15px;font-size:14px;color:var(--muted)}.pv-no b{display:block;color:var(--fg);font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#o-prev:empty{display:none}
 .toast{position:fixed;left:50%;bottom:calc(160px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(10px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:60;opacity:0;transition:.2s;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .invite{display:flex;gap:12px;align-items:center}
@@ -1594,7 +1599,14 @@ function detalleHTML(sc, w, o){
     <button class="btn block soft" data-oel="${esc(o.id)}">${sel?'Dejar de elegir':'Elegir esta opción'}</button>
     <button class="link quitar" data-odel="${esc(o.id)}">Quitar opción</button>`;
 }
+// Acepta el link solo o dentro de un texto compartido desde la tienda. Devuelve '' si no parece un link.
+function limpiarLink(t){
+  let l=((t||'').match(/https?:\/\/\S+/i)||[(t||'').trim()])[0].replace(/^http:/i,'https:');
+  if(l && !/^https:/i.test(l)) l='https://'+l;
+  return !/\s/.test(l) && hostOf(l).includes('.') ? l : '';
+}
 async function pedirVista(link){
+  if(S.mode==='demo'){ await new Promise(r=>setTimeout(r,900)); const o=S.deseos[0]&&(S.deseos[0].opciones||[]).find(x=>fotoOk(x.foto)); return {foto:o?o.foto:'',nombre:'Sofá de ejemplo',precio:389990}; }
   const {data:{session}}=await SB.auth.getSession();
   const r=await fetch('/api/vista',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?session.access_token:'')},body:JSON.stringify({link})});
   if(!r.ok) throw new Error('vista');
@@ -1622,14 +1634,15 @@ function openDeseo(sc, id){
       <button class="link quitar" id="f-del" style="margin-top:-10px">Eliminar deseo</button></div>
     <div class="d-vista der" id="v-opcion" hidden><div class="d-bar"><button class="link" data-volver>${ic('volver')}<span>${esc(w.nombre)}</span></button><button class="x" data-close aria-label="Cerrar">${ic('x')}</button></div><div class="d-vista" id="d-una" style="animation:none"></div></div>
     <div class="d-vista der" id="v-nueva" hidden><div class="d-bar"><button class="link" data-volver>${ic('volver')}<span>${esc(w.nombre)}</span></button><button class="x" data-close aria-label="Cerrar">${ic('x')}</button></div>
-      <div class="d-tit"><div><h3>Nueva opción</h3><p>Pega el link y la foto aparece sola.</p></div></div>
-      <div class="field"><label for="o-link">Link del producto</label><input class="inp" id="o-link" type="text" inputmode="url" autocapitalize="none" autocorrect="off" placeholder="https://"></div>
-      <div class="field"><label for="o-nom">Nombre (opcional)</label><input class="inp" id="o-nom" maxlength="60" placeholder="Si lo dejas vacío, usamos el de la tienda"></div>
-      <div class="field"><label for="o-pre">Precio (opcional)</label><input class="inp money" id="o-pre" inputmode="numeric" placeholder="$"></div>
+      <div class="d-tit"><div><h3>Nueva opción</h3><p>Pega el link y traemos la foto, el nombre y el precio.</p></div></div>
+      <div class="field"><label for="o-link">Link del producto</label><input class="inp" id="o-link" type="text" inputmode="url" autocapitalize="none" autocorrect="off" placeholder="Pega aquí el link"></div>
+      <div id="o-prev" aria-live="polite"></div>
+      <div class="field"><label for="o-nom">Nombre</label><input class="inp" id="o-nom" maxlength="60" placeholder="Se completa con el link"></div>
+      <div class="field"><label for="o-pre">Precio</label><input class="inp money" id="o-pre" inputmode="numeric" placeholder="$"></div>
       <button class="btn block" id="o-ok">Agregar opción</button></div>`, sh=>{
       const q=x=>sh.querySelector(x), box=q('#d-opts');
-      let cola=Promise.resolve(), pend=0, viendo=null;
-      const ver=(v,oid)=>{ viendo=oid||null; ['deseo','opcion','nueva'].forEach(x=>q('#v-'+x).hidden=x!==v); paint(); sh.scrollTop=0; if(v==='nueva') q('#o-link').focus(); };
+      let cola=Promise.resolve(), pend=0, viendo=null, vista='deseo';
+      const ver=(v,oid)=>{ vista=v; viendo=oid||null; ['deseo','opcion','nueva'].forEach(x=>q('#v-'+x).hidden=x!==v); paint(); sh.scrollTop=0; if(v==='nueva') q('#o-link').focus(); };
       const refrescar=()=>{ if(pend){ paint(); return; } const n=actual(); if(!n){ closeSheet(); return; } w=n; paint(); };
       // Se ve al instante y se guarda en orden, uno tras otro.
       const cambio=(fn,msg)=>{ const {id:_,...d}=w; w={id,...fn(d)}; pend++; paint();
@@ -1658,12 +1671,29 @@ function openDeseo(sc, id){
         else if(odel){ if(!b.dataset.c){ b.dataset.c=1; b.textContent='¿Seguro?'; return; }
           cambio(d=>({...d,opciones:(d.opciones||[]).filter(x=>x.id!==odel),elegida:d.elegida===odel?'':d.elegida||''}),'Opción quitada'); }
         else if(ofoto){ const o=(w.opciones||[]).find(x=>x.id===ofoto); if(o) buscarFoto(sc,id,o); } };
-      q('#o-ok').onclick=async()=>{ const t=q('#o-link').value.trim(), nombre=q('#o-nom').value.trim(), precio=parseAmt(q('#o-pre').value); let link='';
-        if(t){ link=(t.match(/https?:\/\/\S+/i)||[t])[0].replace(/^http:/i,'https:'); if(!/^https:/i.test(link)) link='https://'+link; if(/\s/.test(link)||!hostOf(link).includes('.')) return toast('Ese link no se ve bien'); }
-        if(!link && !nombre) return toast('Pega un link o escribe un nombre');
-        const o={id:uid(),link,nombre,precio,foto:'',votos:{},por:S.me}; orden.push(o.id); ['#o-link','#o-nom','#o-pre'].forEach(x=>q(x).value='');
-        const listo=cambio(d=>({...d,opciones:[...(d.opciones||[]),o]}),'Opción agregada'); ver('deseo'); q('.carr').scrollLeft=q('.carr').scrollWidth;
-        if(await listo && link && S.mode!=='demo') buscarFoto(sc,id,o); };
+      // Vista previa del link. "auto" recuerda lo que puso la tienda, para no pisar lo que la persona escribió.
+      let prev=null, turno=0, espera=0; const auto={nom:'',pre:''};
+      const puso=(k,sel,v)=>{ const el=q(sel); if(!el.value||el.value===auto[k]){ el.value=v; auto[k]=v; } };
+      const pintarPrev=()=>{ const c=q('#o-prev'); if(!prev){ c.innerHTML=''; return; }
+        const nom=q('#o-nom').value.trim(), pre=parseAmt(q('#o-pre').value), sinDatos=prev.listo&&!prev.foto&&!prev.nombre&&!prev.precio;
+        const falta=!prev.listo||sinDatos?'':[!prev.foto&&'la foto',!prev.nombre&&'el nombre',!prev.precio&&'el precio'].filter(Boolean).join(' ni ');
+        c.innerHTML=sinDatos?`<div class="pv-no"><b>${esc(hostOf(prev.link))} no entregó los datos</b>Escribe el nombre y el precio. El link queda guardado igual.</div>`
+          :`<div class="pv"><span class="pv-ph${prev.listo?'':' sk'}">${prev.listo?(prev.foto?`<img src="${esc(prev.foto)}" alt="" referrerpolicy="no-referrer">`:ic(w.icono)):''}</span><span class="pv-t">${prev.listo?`<b>${esc(nom||prev.nombre||'Sin nombre')}</b><span class="num">${pre?fmt(pre):'Sin precio'}</span><small>${esc(hostOf(prev.link))}</small>`:'<span class="sk" style="width:85%;height:15px"></span><span class="sk" style="width:50%;height:19px"></span><small>Buscando en la tienda…</small>'}</span></div>${falta?`<p class="pv-f">La tienda no entregó ${falta}.</p>`:''}`;
+        const im=c.querySelector('img'); if(im) im.onerror=()=>{ im.outerHTML=ic(w.icono); }; };
+      const mirar=()=>{ const link=limpiarLink(q('#o-link').value); if(prev&&prev.link===link) return; const n=++turno;
+        puso('nom','#o-nom',''); puso('pre','#o-pre',''); prev=link?{link}:null; pintarPrev(); if(!link) return;
+        const yo=prev; yo.p=pedirVista(link).catch(()=>({})).then(v=>{ Object.assign(yo,{listo:true,foto:fotoOk(v.foto)?v.foto:'',nombre:v.nombre||'',precio:v.precio||0});
+          if(n!==turno||!sh.contains(q('#o-link'))) return; if(yo.nombre) puso('nom','#o-nom',yo.nombre); if(yo.precio) puso('pre','#o-pre',yo.precio.toLocaleString('es-CL')); pintarPrev(); }); };
+      q('#o-link').addEventListener('input',e=>{ clearTimeout(espera); espera=setTimeout(mirar,e.inputType==='insertFromPaste'?0:700); });
+      ['#o-nom','#o-pre'].forEach(x=>q(x).addEventListener('input',()=>setTimeout(pintarPrev)));
+      q('#o-ok').onclick=async()=>{ const ok=q('#o-ok'), t=q('#o-link').value.trim(), link=limpiarLink(t);
+        if(t && !link) return toast('Ese link no se ve bien');
+        if(!link && !q('#o-nom').value.trim()) return toast('Pega un link o escribe un nombre');
+        clearTimeout(espera); mirar();
+        if(prev&&!prev.listo){ ok.disabled=true; ok.textContent='Buscando los datos…'; await prev.p; if(!sh.contains(ok)) return; ok.disabled=false; ok.textContent='Agregar opción'; if(vista!=='nueva') return; }
+        const nombre=q('#o-nom').value.trim(), precio=parseAmt(q('#o-pre').value), o={id:uid(),link,nombre,precio,foto:prev?prev.foto:'',votos:{},por:S.me}; orden.push(o.id);
+        ['#o-link','#o-nom','#o-pre'].forEach(x=>q(x).value=''); auto.nom=auto.pre=''; prev=null; turno++; pintarPrev();
+        cambio(d=>({...d,opciones:[...(d.opciones||[]),o]}),'Opción agregada'); ver('deseo'); q('.carr').scrollLeft=q('.carr').scrollWidth; };
       bindCommon(sh); paint(); alCambiarDeseos=refrescar;
       q('#f-buy').onclick=()=>{ closeSheet(); setTimeout(()=>comprarDeseo(sc,w),280); };
       q('#f-edit').onclick=()=>{ closeSheet(); setTimeout(()=>editDeseo(sc,w),280); };
